@@ -6,7 +6,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import {
-  makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, getContentType,
+  makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, getContentType, fetchLatestWaWebVersion,
   isJidGroup, isJidBroadcast, isJidStatusBroadcast, isJidNewsletter, jidNormalizedUser, downloadMediaMessage } from 'baileys';
 import { DATA_DIR } from '../db.js';
 
@@ -25,6 +25,19 @@ function unwrap(message) {
     m = m[w].message;
   }
   return m;
+}
+
+// The WhatsApp Web version to present, checked every 6 hours (an old one is refused with 405).
+let versionCache = null;
+let versionAt = 0;
+async function waVersion() {
+  if (process.env.NODE_ENV === 'test') return null;
+  if (versionCache && Date.now() - versionAt < 6 * 3_600_000) return versionCache;
+  try {
+    const r = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
+    if (r?.version && r.isLatest !== false) { versionCache = r.version; versionAt = Date.now(); }
+  } catch { /* keep the last one, or Baileys' own */ }
+  return versionCache;
 }
 
 const digits = (jid) => (jid && /@(s\.whatsapp\.net|c\.us)$/.test(jid) ? jid.split('@')[0].split(':')[0] : null);
@@ -96,8 +109,10 @@ export class QrConnector {
     fs.mkdirSync(this.dir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(this.dir);
     this.hooks.onStatus({ state: 'connecting' });
+    const version = await waVersion();
     const sock = makeWASocket({
       auth: state, logger,
+      ...(version ? { version } : {}),
       agent: proxyAgent(), fetchAgent: proxyAgent(),
       // WhatsApp rejects the "Desktop" client identity (closes with 428); a Chrome identity links fine.
       browser: Browsers.windows('Chrome'),
@@ -128,6 +143,7 @@ export class QrConnector {
       }
       if (connection === 'open') {
         this.retries = 0;
+        this.refused = 0;
         this.pairPhone = null;
         this.hooks.onStatus({ state: 'connected', me: digits(jidNormalizedUser(sock.user?.id)) || sock.user?.id, pushName: sock.user?.name || null });
         // Labels arrive only once, when a number is first linked. If we have none, ask WhatsApp for them again.
@@ -141,6 +157,17 @@ export class QrConnector {
           this.sock = null;
           this.hooks.onStatus({ state: 'logged_out', error: 'Logged out from the phone. Link the device again.' });
           return;
+        }
+        // 405 = WhatsApp refused this client, usually because WhatsApp Web moved to a new version: fetch it again.
+        if (code === 405) {
+          this.refused = (this.refused || 0) + 1;
+          versionAt = 0;
+          if (this.refused >= 4) {
+            const delay = Math.min(10 * 60_000, 60_000 * this.refused);
+            this.hooks.onStatus({ state: 'error', error: 'WhatsApp keeps refusing the connection (405). Retrying every few minutes. If it is not back within 30 minutes: press Unlink, then Show QR and scan again from the phone.' });
+            setTimeout(() => { if (!this.stopped) this.#open().catch((e) => this.hooks.onStatus({ state: 'error', error: e.message })); }, delay);
+            return;
+          }
         }
         // 515 right after pairing is expected: WhatsApp asks the client to reconnect.
         const delay = code === DisconnectReason.restartRequired ? 500 : Math.min(60_000, 2000 * 2 ** this.retries++);
