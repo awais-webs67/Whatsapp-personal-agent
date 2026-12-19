@@ -110,3 +110,11 @@ bash deploy/setup-muse.sh stop     # stop it; the agent uses your other models
 | Answers are slow | Muse goes through a browser session, so it is slower than an API. The agent waits up to 60 s for a customer reply, then uses the next model. |
 | Pasting the cookie says "authentication failed" | Run `bash deploy/setup-muse.sh diagnose` and paste the cookie again. It prints the real reason. |
 | Diagnose says "VM unavailable" | The cookie is fine; your Muse workspace is asleep. Open muse.ai, send Muse one message, then run `bash deploy/setup-muse.sh wake` and paste the cookie. It waits up to 3 minutes, then saves the cookie and tests it. |
+
+## Remove Muse completely
+
+```bash
+bash deploy/setup-muse.sh uninstall
+```
+
+This removes the muse2gate containers, images, its saved login, its folder and Docker. The agent keeps running on its other models.

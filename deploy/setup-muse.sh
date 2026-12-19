@@ -172,8 +172,36 @@ print(json.dumps({"cookie": v}))' | curl -s -m 60 -X POST http://127.0.0.1:8080/
     fi
     unset val
     exit 1 ;;
+  uninstall)
+    # Removes muse2gate completely: its containers, images, data, the sign-in page and Docker itself
+    # (the agent does not use Docker). The swap file stays: it only uses disk and helps a small server.
+    echo "This removes Muse (muse2gate), its saved login and Docker from this server. The agent is not touched."
+    read -rp "Type haan to continue: " ok
+    [[ "$ok" == "haan" ]] || { echo "Nothing removed."; exit 1; }
+    if [[ -d "$DIR" ]] && command -v docker >/dev/null; then
+      step "Removing the Muse containers and images"
+      compose down --rmi all -v --remove-orphans || true
+    fi
+    if [[ -f /etc/caddy/Caddyfile ]] && grep -q '# muse-console start' /etc/caddy/Caddyfile; then
+      sudo sed -i '/# muse-console start/,/# muse-console end/d' /etc/caddy/Caddyfile
+      sudo systemctl reload caddy
+    fi
+    step "Removing the muse2gate folder"
+    sudo rm -rf "$DIR"
+    if command -v docker >/dev/null; then
+      step "Removing Docker"
+      sudo docker system prune -af --volumes >/dev/null 2>&1 || true
+      sudo systemctl disable --now docker.socket docker containerd >/dev/null 2>&1 || true
+      sudo apt-get purge -y -qq docker.io docker-compose-v2 docker-compose-plugin containerd runc >/dev/null 2>&1 || true
+      sudo apt-get autoremove -y -qq >/dev/null 2>&1 || true
+      sudo rm -rf /var/lib/docker /var/lib/containerd
+    fi
+    step "Done. Memory now"
+    free -h
+    echo "Muse is removed. If you added \"Muse (muse2gate)\" in AI models, delete it there too."
+    exit 0 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test, diagnose, wake)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test, diagnose, wake, uninstall)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"
