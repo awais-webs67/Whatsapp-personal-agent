@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Run muse2gate (github.com/h4rcakedv/muse2gate) on this server, so the agent can use your own Muse account
+# as one of its AI models. It listens on 127.0.0.1:8080 only: nothing is opened to the internet.
+#   bash deploy/setup-muse.sh            install or update, then print the API key
+#   bash deploy/setup-muse.sh key        print the API key and admin token again
+#   bash deploy/setup-muse.sh status     is it running?
+#   bash deploy/setup-muse.sh logs       its recent log
+#   bash deploy/setup-muse.sh stop       stop it (the agent then uses your other models)
+# muse2gate is unofficial: it can stop working when Muse changes. Keep at least one other model in the agent.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+DIR="${MUSE_DIR:-/opt/muse2gate}"
+step() { printf '\n==> %s\n' "$*"; }
+compose() { (cd "$DIR" && sudo docker compose "$@"); }
+show_key() {
+  local key admin
+  key="$(sudo grep -E '^API_KEYS=' "$DIR/.env" | cut -d= -f2-)"
+  admin="$(sudo grep -E '^ADMIN_TOKEN=' "$DIR/.env" | cut -d= -f2-)"
+  cat <<EOF
+
+------------------------------------------------------------------
+ In the agent: AI models -> Add a model -> "Muse (muse2gate)"
+   API key:  $key
+   Model:    muse-ephemeral   (base URL is filled in: http://127.0.0.1:8080/v1)
+
+ Sign in to Muse once (from your own computer):
+   1. ssh -L 8080:127.0.0.1:8080 $(id -un)@<this server's IP>
+   2. Open http://localhost:8080/cookie in your browser
+   3. Admin token: $admin
+   4. Connect your Muse account in the window that opens there.
+ Keep both values secret. Full guide: deploy/MUSE.md
+------------------------------------------------------------------
+EOF
+}
+
+case "${1:-install}" in
+  key) show_key; exit 0 ;;
+  status) compose ps; curl -s -o /dev/null -w 'API answers with HTTP %{http_code}\n' http://127.0.0.1:8080/v1/models || echo 'API not reachable'; exit 0 ;;
+  logs) compose logs --tail 80 muse-connect; exit 0 ;;
+  stop) compose stop; echo 'Stopped. The agent now uses your other models.'; exit 0 ;;
+  install) ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop)"; exit 1 ;;
+esac
+
+step "Swap: the sign-in browser needs memory"
+ram_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+if [[ "$ram_mb" -lt 4000 ]] && ! swapon --show | grep -q .; then
+  sudo fallocate -l 3G /swapfile-muse || sudo dd if=/dev/zero of=/swapfile-muse bs=1M count=3072
+  sudo chmod 600 /swapfile-muse && sudo mkswap /swapfile-muse >/dev/null && sudo swapon /swapfile-muse
+  grep -q '^/swapfile-muse ' /etc/fstab || echo '/swapfile-muse none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  echo "Added 3 GB swap (RAM is ${ram_mb} MB)."
+else
+  echo "RAM ${ram_mb} MB; swap already on or not needed."
+fi
+if [[ "$ram_mb" -lt 1500 ]]; then
+  echo "Note: this server has ${ram_mb} MB RAM. Signing in starts a browser that needs about 1.5 GB; it may be slow."
+  echo "After signing in, 'sudo docker compose -f $DIR/docker-compose.yml stop muse-browser' frees that memory."
+fi
+
+step "Docker"
+if ! command -v docker >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq docker.io
+fi
+if ! sudo docker compose version >/dev/null 2>&1; then
+  sudo apt-get install -y -qq docker-compose-v2 2>/dev/null || sudo apt-get install -y -qq docker-compose-plugin
+fi
+sudo systemctl enable --now docker >/dev/null
+
+step "muse2gate code"
+if [[ -d "$DIR/.git" ]]; then
+  sudo git -C "$DIR" pull -q --ff-only
+else
+  sudo git clone -q https://github.com/h4rcakedv/muse2gate.git "$DIR"
+fi
+
+step "Settings (.env)"
+if [[ ! -f "$DIR/.env" ]]; then
+  sudo cp "$DIR/.env.example" "$DIR/.env"
+  set_env() { sudo sed -i "s|^$1=.*|$1=$2|" "$DIR/.env"; sudo grep -q "^$1=" "$DIR/.env" || echo "$1=$2" | sudo tee -a "$DIR/.env" >/dev/null; }
+  set_env ADMIN_TOKEN "$(openssl rand -hex 24)"
+  set_env API_KEYS "m2g-$(openssl rand -hex 20)"
+  # Only this server can reach it; the agent calls it on 127.0.0.1.
+  set_env MUSE_CONNECT_HOST_PORT "127.0.0.1:8080"
+  # Each request stands alone: customer chats never pile up in your Muse account and never mix.
+  set_env API_DEFAULT_MODE ephemeral
+  set_env API_MAX_CONCURRENCY 4
+  set_env API_RATE_LIMIT_PER_MIN 60
+  set_env MUSE2GATE_LANGUAGE en
+  sudo chmod 600 "$DIR/.env"
+  echo "Made $DIR/.env with a new admin token and API key."
+else
+  echo "Keeping the existing $DIR/.env."
+fi
+
+step "Start (prebuilt image)"
+# Their ready-made image; if it is not available for this processor, it is built here (slower).
+if compose pull -q; then compose up -d --no-build; else compose up -d --build; fi
+for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/v1/models && break; sleep 2; done
+compose ps
+show_key

@@ -14,7 +14,7 @@ const pending = new Map(); // chatId -> Promise (transcriptions still running)
 // remembers the first that works, and goes back to searching only if that one stops working.
 //   1. a speech-to-text endpoint (/audio/transcriptions): Groq, OpenAI, Together, Mistral, most OpenAI-compatible hosts
 //   2. a chat model that listens (audio in the message): Gemini, and Gemini or GPT-4o through OpenRouter
-const STT = { groq: ['whisper-large-v3-turbo', 'whisper-large-v3'], openai: ['gpt-4o-mini-transcribe', 'whisper-1'], together: ['openai/whisper-large-v3'], mistral: ['voxtral-mini-latest'], github: [], anthropic: [] };
+const STT = { groq: ['whisper-large-v3-turbo', 'whisper-large-v3'], openai: ['gpt-4o-mini-transcribe', 'whisper-1'], together: ['openai/whisper-large-v3'], mistral: ['voxtral-mini-latest'], github: [], anthropic: [], muse: [] };
 const LISTEN = { gemini: ['gemini-2.5-flash', 'gemini-2.0-flash'], openrouter: ['google/gemini-2.5-flash', 'openai/gpt-4o-audio-preview'] };
 const failedAt = new Map(); // `${providerId}:${how}:${model}` -> when it last failed (skipped for 6 hours)
 const FAIL_MS = 6 * 3_600_000;

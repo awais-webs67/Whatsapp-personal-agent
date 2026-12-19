@@ -422,6 +422,14 @@ its lead score.
 
 ---
 
+### Muse as a model (muse2gate)
+- **Preset:** "Muse (muse2gate)" (`src/llm/catalog.js`), base URL `http://127.0.0.1:8080/v1`, model `muse-ephemeral`.
+  The model answers each request on its own, so customer chats never mix.
+- **Timeouts:** 60 s for a live reply and 120 s for background work (`router.js`).
+- **Setup:** `deploy/setup-muse.sh` runs muse2gate in Docker on 127.0.0.1 only, and `deploy/MUSE.md` explains the
+  sign-in through an SSH tunnel.
+- **Caution:** it is unofficial, so keep another model in the chain.
+
 ## 13. Ideas not built yet
 
 - **Lead Finder:** businesses by category and city via the Google Places API, e.g. "no website" leads

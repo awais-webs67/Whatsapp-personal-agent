@@ -96,7 +96,8 @@ export async function callProvider(row, req, { purpose = 'reply' } = {}) {
   const live = purpose === 'reply' || purpose === 'test';
   // A model on this computer (Ollama, LM Studio) answers slowly without a big GPU: give it time.
   const local = /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\]|192\.168\.|10\.)/.test(row.base_url || '');
-  const timeoutMs = (local ? Math.max(s.timeoutSec, 180) : live ? s.timeoutSec : Math.max(s.timeoutSec, 90)) * 1000;
+  // Muse goes through a signed-in browser session: slower than an API, but a customer should not wait three minutes.
+  const timeoutMs = (row.preset === 'muse' ? (live ? Math.max(s.timeoutSec, 60) : Math.max(s.timeoutSec, 120)) : local ? Math.max(s.timeoutSec, 180) : live ? s.timeoutSec : Math.max(s.timeoutSec, 90)) * 1000;
   const maxTokens = outputBudget(row.model, req.maxTokens, purpose, s.maxTokens);
   let room = 1;   // grows when the model runs out of tokens
   let shrink = 1; // shrinks when the provider says the request is too large

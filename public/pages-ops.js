@@ -280,7 +280,7 @@ export function models() {
       set(grid, ...presets.map((x) => h(`button${x.id === st.preset ? '.on' : ''}`, { type: 'button', onclick: () => { st.preset = x.id; fill(true); } }, x.name, h('small', {}, x.note || (x.free ? 'Free tier available' : x.id === 'custom' ? 'Any compatible API' : 'Paid')))));
       if (fresh) { name.value = c.name || ''; url.value = c.baseUrl || ''; model.value = c.model || ''; set(datalist, ...(c.models || []).map((m) => h('option', { value: m }))); }
       urlField.classList.toggle('hide', c.kind === 'anthropic');
-      set(keyHint, p ? `Saved key ${p.keyHint || '(none)'}. Leave blank to keep it. ` : '', c.keyUrl ? h('a', { href: c.keyUrl, target: '_blank', rel: 'noopener' }, 'Get a key') : '', c.noKey ? 'No key needed for a local server.' : '');
+      set(keyHint, p ? `Saved key ${p.keyHint || '(none)'}. Leave blank to keep it. ` : '', c.keyUrl ? h('a', { href: c.keyUrl, target: '_blank', rel: 'noopener' }, 'Get a key') : '', c.noKey ? 'No key needed for a local server.' : '', c.id === 'muse' ? 'Use the API key that deploy/setup-muse.sh printed on the server (API_KEYS in muse2gate). Sign in to Muse first, see deploy/MUSE.md.' : '');
     };
     const useFor = select(USE_FOR, p?.useFor || 'all', null, { 'aria-label': 'Use this model for' });
     const body = () => ({ preset: st.preset, name: name.value, apiKey: key.value, baseUrl: url.value, model: model.value, dailyLimit: Number(cap.value) || 0, useFor: useFor.value });

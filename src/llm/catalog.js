@@ -39,6 +39,11 @@ export const PRESETS = [
     keyUrl: 'https://api.together.ai/settings/api-keys', free: false },
   { id: 'ollama', name: 'Ollama (local)', kind: 'openai', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b',
     keyUrl: 'https://ollama.com/download', free: true, noKey: true, note: 'Runs on your computer · no limits' },
+  // Your own Muse account turned into an API by muse2gate (github.com/h4rcakedv/muse2gate), running on this server.
+  // Unofficial: it can stop working when Muse changes. "muse-ephemeral" answers each request on its own, so customer
+  // chats never pile up in your Muse account and never mix.
+  { id: 'muse', name: 'Muse (muse2gate)', kind: 'openai', baseUrl: 'http://127.0.0.1:8080/v1', model: 'muse-ephemeral',
+    models: ['muse-ephemeral', 'muse-side', 'muse-main'], keyUrl: '', free: true, note: 'Your own Muse account through muse2gate on this server · unofficial, best as a backup' },
   { id: 'custom', name: 'Custom (OpenAI-compatible)', kind: 'openai', baseUrl: '', model: '', keyUrl: '', free: false },
 ];
 
