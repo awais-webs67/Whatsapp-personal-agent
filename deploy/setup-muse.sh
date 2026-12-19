@@ -11,6 +11,7 @@
 #   bash deploy/setup-muse.sh console-off  close it again
 #   bash deploy/setup-muse.sh cookie     sign in by pasting the hatch_sess cookie from muse.ai (no server browser)
 #   bash deploy/setup-muse.sh test       ask Muse one short question
+#   bash deploy/setup-muse.sh diagnose   why Muse refuses a cookie (the cookie is not shown)
 # muse2gate is unofficial: it can stop working when Muse changes. Keep at least one other model in the agent.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -103,8 +104,30 @@ print(json.dumps({"cookie": v}))' | curl -s -m 60 -X POST http://127.0.0.1:8080/
     if printf '%s' "$out" | grep -q '"content"'; then echo "Muse works. Its answer: $(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"][:200])' 2>/dev/null)"
     else echo "Not working yet: $(printf '%s' "$out" | head -c 300)"; fi
     exit 0 ;;
+  diagnose)
+    # Why does Muse refuse the cookie? Opens the Muse connection directly and prints the real reason (cookie hidden).
+    echo "Paste the hatch_sess cookie value again (nothing shows), then press Enter:"
+    IFS= read -rs val; echo
+    [[ -n "$val" ]] || { echo "Nothing pasted."; exit 1; }
+    printf '%s' "$val" | sudo docker exec -i muse2gate-muse-connect-1 python -c '
+import re, sys
+from muse_cli import gateway as sdk
+c = sys.stdin.read().strip()
+if c.lower().startswith("cookie:"): c = c[7:].strip()
+if "hatch_sess=" not in c: c = "hatch_sess=" + c
+print("Cookie length:", len(c), "characters")
+try:
+    gw = sdk.Gateway(c)
+    print("OK: Muse accepted it. Workspace:", gw.vm_id)
+    gw.close()
+except Exception as e:
+    msg = re.sub(r"(hatch_sess=|token=|Bearer )[^;&\s\"]+", r"\1***", str(e))
+    print("Refused:", type(e).__name__, "|", msg[:600])
+'
+    unset val
+    exit 0 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test, diagnose)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"
