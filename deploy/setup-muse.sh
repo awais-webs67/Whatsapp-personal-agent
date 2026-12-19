@@ -9,6 +9,8 @@
 #   bash deploy/setup-muse.sh rotate     new admin token and API key (keeps the Muse sign-in)
 #   bash deploy/setup-muse.sh console-on   open the sign-in page on https://muse.<your address> for a while
 #   bash deploy/setup-muse.sh console-off  close it again
+#   bash deploy/setup-muse.sh cookie     sign in by pasting the hatch_sess cookie from muse.ai (no server browser)
+#   bash deploy/setup-muse.sh test       ask Muse one short question
 # muse2gate is unofficial: it can stop working when Muse changes. Keep at least one other model in the agent.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -79,8 +81,30 @@ case "${1:-install}" in
     compose stop muse-browser
     echo 'Sign-in page closed and the sign-in browser stopped (memory freed). The agent keeps using Muse.'
     exit 0 ;;
+  cookie)
+    # Sign in without the server browser: sign in to muse.ai in your own browser, copy its "hatch_sess" cookie,
+    # and paste it here. It is not shown on screen and not stored anywhere but muse2gate's own data.
+    echo "Paste the value of the hatch_sess cookie from muse.ai (nothing shows while you paste), then press Enter:"
+    IFS= read -rs val; echo
+    [[ -n "$val" ]] || { echo "Nothing pasted."; exit 1; }
+    admin="$(sudo grep -E '^ADMIN_TOKEN=' "$DIR/.env" | cut -d= -f2-)"
+    printf '%s' "$val" | python3 -c 'import json,sys
+v=sys.stdin.read().strip()
+if not (v.startswith("{") or v.lower().startswith("cookie:") or "hatch_sess=" in v): v="hatch_sess="+v
+print(json.dumps({"cookie": v}))' | curl -s -m 60 -X POST http://127.0.0.1:8080/api/cookie \
+      -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' --data-binary @- | head -c 300; echo
+    unset val
+    exec bash "$0" test ;;
+  test)
+    key="$(sudo grep -E '^API_KEYS=' "$DIR/.env" | cut -d= -f2- | cut -d, -f1)"
+    echo "Asking Muse one short question (can take up to a minute)…"
+    out="$(curl -s -m 90 http://127.0.0.1:8080/v1/chat/completions -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+      -d '{"model":"muse-ephemeral","messages":[{"role":"user","content":"Reply with one word: hello"}]}')"
+    if printf '%s' "$out" | grep -q '"content"'; then echo "Muse works. Its answer: $(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["choices"][0]["message"]["content"][:200])' 2>/dev/null)"
+    else echo "Not working yet: $(printf '%s' "$out" | head -c 300)"; fi
+    exit 0 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"

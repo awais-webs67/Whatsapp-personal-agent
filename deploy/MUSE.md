@@ -32,6 +32,23 @@ bash deploy/setup-muse.sh key
 
 ## 2. Sign in to Muse (once, and again if the login expires)
 
+### Easiest: paste one cookie (no tunnel, no server browser)
+
+1. On your computer, open <https://muse.ai> in Chrome and sign in.
+2. Press **F12**, then go to **Application → Cookies → https://muse.ai**.
+3. Click the row **`hatch_sess`** and copy its **Value**.
+4. On the server, run this and paste the value when asked (nothing shows while you paste):
+
+   ```bash
+   bash deploy/setup-muse.sh cookie
+   ```
+
+   It tells you right away whether Muse answers.
+
+If Muse later says the cookie has expired, repeat these four steps. The cookie is a login: never share it.
+
+### Or: the sign-in window
+
 The sign-in page is only reachable from the server itself, so open a tunnel from your own computer.
 
 1. On your computer (PowerShell or Terminal), keep this window open:
@@ -89,5 +106,5 @@ bash deploy/setup-muse.sh stop     # stop it; the agent uses your other models
 |---|---|
 | The model shows an error in **AI models** | Run `bash deploy/setup-muse.sh status`. |
 | The status is not "running" | Run `bash deploy/setup-muse.sh` again. |
-| It is running but answers fail | The Muse login has probably expired: sign in again (step 2). |
+| It is running but answers fail | The Muse login has probably expired: run `bash deploy/setup-muse.sh test`, then sign in again (step 2). |
 | Answers are slow | Muse goes through a browser session, so it is slower than an API. The agent waits up to 60 s for a customer reply, then uses the next model. |
