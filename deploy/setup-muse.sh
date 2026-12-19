@@ -70,10 +70,14 @@ sudo systemctl enable --now docker >/dev/null
 
 step "muse2gate code"
 if [[ -d "$DIR/.git" ]]; then
+  sudo git -C "$DIR" checkout -q -- Dockerfile   # undo our one-word change before updating
   sudo git -C "$DIR" pull -q --ff-only
 else
   sudo git clone -q https://github.com/h4rcakedv/muse2gate.git "$DIR"
 fi
+# Their ready-made image is not public, so it is built here. Their lock file can lag behind their code
+# ("Missing workspace member"), which stops a --frozen install: install from pyproject.toml instead.
+sudo sed -i 's/uv sync --frozen /uv sync /g' "$DIR/Dockerfile"
 
 step "Settings (.env)"
 if [[ ! -f "$DIR/.env" ]]; then
@@ -94,9 +98,11 @@ else
   echo "Keeping the existing $DIR/.env."
 fi
 
-step "Start (prebuilt image)"
-# Their ready-made image; if it is not available for this processor, it is built here (slower).
-if compose pull -q; then compose up -d --no-build; else compose up -d --build; fi
+step "Build and start (the first build takes 10-30 minutes)"
+# The sign-in browser comes ready-made; muse2gate itself is built here (10-30 minutes on a small server, once).
+compose pull -q muse-browser || true
+compose build muse-connect
+compose up -d --no-build
 for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/v1/models && break; sleep 2; done
 compose ps
 show_key
