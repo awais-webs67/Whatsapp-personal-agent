@@ -126,8 +126,54 @@ except Exception as e:
 '
     unset val
     exit 0 ;;
+  wake)
+    # Muse says "VM unavailable": the cookie is fine but your Muse workspace is asleep. Muse hides the
+    # workspace id while it sleeps, so open muse.ai and send Muse one message; this waits until the workspace
+    # answers (up to about 3 minutes), then saves the cookie in muse2gate and tests it.
+    echo "First open muse.ai in your browser and send Muse any message (for example: hi). Keep that tab open."
+    echo "Paste the hatch_sess cookie value again (nothing shows), then press Enter:"
+    IFS= read -rs val; echo
+    [[ -n "$val" ]] || { echo "Nothing pasted."; exit 1; }
+    if printf '%s' "$val" | sudo docker exec -i -e MUSE_VM_ID="${MUSE_VM_ID:-}" muse2gate-muse-connect-1 python -c '
+import re, sys, time
+from muse_cli import gateway as sdk
+c = sys.stdin.read().strip()
+if c.lower().startswith("cookie:"): c = c[7:].strip()
+if "hatch_sess=" not in c: c = "hatch_sess=" + c
+hide = lambda e: re.sub(r"(hatch_sess=|token=|Bearer )[^;&\s\"]+", r"\1***", str(e))[:400]
+import os
+vm = os.environ.get("MUSE_VM_ID") or None
+for n in range(12):
+    try:
+        gw = sdk.Gateway(c); print("Workspace is awake:", gw.vm_id); gw.close(); sys.exit(0)
+    except sdk.AuthError as e:
+        print("Cookie refused:", hide(e)); sys.exit(2)
+    except Exception as e:
+        print("Try", n + 1, "of 12: still asleep,", type(e).__name__)
+    if vm:   # only when the workspace id is known (Muse hides it while the workspace is down)
+        try:
+            status, body = sdk.wake_vm(c, sdk.fetch_access_token(c), vm, retry_count=n)
+            print("  Wake request sent, Muse answered", status)
+        except Exception as e:
+            print("  Wake request failed:", type(e).__name__, hide(e))
+    time.sleep(15)
+print("Still asleep after about 3 minutes. Open muse.ai in your browser, send Muse one message, then run this again.")
+sys.exit(1)
+'; then
+      admin="$(sudo grep -E '^ADMIN_TOKEN=' "$DIR/.env" | cut -d= -f2-)"
+      echo "Saving the cookie in muse2gate…"
+      printf '%s' "$val" | python3 -c 'import json,sys
+v=sys.stdin.read().strip()
+if not (v.startswith("{") or v.lower().startswith("cookie:") or "hatch_sess=" in v): v="hatch_sess="+v
+print(json.dumps({"cookie": v}))' | curl -s -m 60 -X POST http://127.0.0.1:8080/api/cookie \
+        -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' --data-binary @- | head -c 300; echo
+      unset val
+      exec bash "$0" test
+    fi
+    unset val
+    exit 1 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test, diagnose)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off, cookie, test, diagnose, wake)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"
