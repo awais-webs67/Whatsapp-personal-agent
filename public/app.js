@@ -127,6 +127,15 @@ function shell(me) {
     }
     if (['chat', 'followups', 'campaign', 'tasks'].includes(e.type)) { clearTimeout(badgeTimer); badgeTimer = setTimeout(refreshBadges, 600); }
   };
+  // Tables become cards on phones: each cell is labelled with its column name.
+  const labelTables = (root) => {
+    for (const t of root.querySelectorAll?.('table') || []) {
+      const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      if (!heads.length) continue;
+      for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i] && !td.dataset.label) td.dataset.label = heads[i]; });
+    }
+  };
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) labelTables(n.tagName === 'TABLE' || n.tagName === 'TBODY' || n.tagName === 'TR' ? n.closest('table') || n : n); }).observe(outlet, { childList: true, subtree: true });
   refreshBadges().then(route);
   fixTimezone();
   return el;

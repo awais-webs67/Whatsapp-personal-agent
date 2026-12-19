@@ -142,13 +142,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 .stop em { font-style: normal; font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: block; margin-top: 6px; }
 .stop.active em { color: var(--orange-text); } .stop.down em { color: var(--danger); }
 
-.prov { display: grid; grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.prov { display: grid; grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; grid-template-areas: "ord info quota usage ctl" ". err err err err"; gap: 12px 18px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.prov .ord { grid-area: ord; } .prov .p-info { grid-area: info; min-width: 0; } .prov .p-quota { grid-area: quota; } .prov .p-usage { grid-area: usage; } .prov .p-ctl { grid-area: ctl; flex-wrap: wrap; justify-content: flex-end; }
 .prov:last-child { border-bottom: 0; }
 .prov .ord { font: 400 28px/1 var(--display); color: var(--line-strong); }
 .prov.active .ord { color: var(--orange); }
 .prov h3 { font-size: 14.5px; color: var(--ink); }
 .prov .meta { font-size: 12px; color: var(--muted); display: grid; gap: 5px; }
-.prov .err { grid-column: 2 / -1; font-size: 12px; color: var(--danger); margin-top: -8px; }
+.prov .err { grid-area: err; font-size: 12.5px; line-height: 1.45; color: var(--danger); overflow-wrap: anywhere; word-break: break-word; background: color-mix(in srgb, var(--danger) 6%, transparent); border-radius: 8px; padding: 8px 10px; }
 .prov.off { opacity: .55; }
 .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .presets button { text-align: left; padding: 10px 12px; border: 1px solid var(--line-strong); background: var(--white); border-radius: var(--r); cursor: pointer; font-weight: 600; color: var(--ink); font-size: 13px; }
@@ -230,7 +231,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 
 /* ---------- activity ---------- */
 .logs { font: 12px/1.6 var(--mono); }
-.logs div { display: grid; grid-template-columns: 76px 84px 1fr; gap: 12px; padding: 7px 18px; border-bottom: 1px solid var(--line); }
+.logs div { display: grid; grid-template-columns: 76px 84px minmax(0, 1fr); gap: 12px; padding: 7px 18px; border-bottom: 1px solid var(--line); }
 .logs time, .logs .sc { color: var(--muted); }
 .logs .warn { color: var(--warn); } .logs .error { color: var(--danger); }
 
@@ -256,7 +257,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--o
 @media (max-width: 1100px) {
   .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tile:nth-child(3) { border-right: 0; } .tile:nth-child(-n+3) { border-bottom: 1px solid var(--line); }
   .inbox { grid-template-columns: 280px minmax(0, 1fr); } .inbox .side { display: none; }
-  .prov { grid-template-columns: 34px minmax(0, 1fr) auto; } .prov .meta { grid-column: 2 / -1; }
+  .prov { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "ord info ctl" ". quota quota" ". usage usage" ". err err"; }
   .sim { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
@@ -787,3 +788,44 @@ details.ctask-group > summary { cursor: pointer; }
 .ereply-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ereply-top b { color: var(--ink); }
 .ereply-top time { margin-left: auto; font-size: 12px; }
+
+/* ===== Small screens: nothing may run off the side or sit on top of something else ===== */
+.head { flex-wrap: wrap; }
+.head > .row, .head > div:last-child:not(:first-child) { flex-wrap: wrap; }
+.logs > div { min-width: 0; }
+.logs span { overflow-wrap: anywhere; min-width: 0; }
+.note, .banner, .err, .cmsg-text, .kv b, .pill { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .prov { grid-template-columns: 30px minmax(0, 1fr); grid-template-areas: "ord info" ". quota" ". usage" ". err" ". ctl"; padding: 14px 12px; gap: 10px; }
+  .prov .p-ctl { justify-content: flex-start; }
+  .head { gap: 12px; }
+  .head .btn { white-space: nowrap; }
+  .kv { gap: 10px; }
+  .kv b { text-align: right; min-width: 0; }
+}
+@media (max-width: 760px) { .logs div { grid-template-columns: 58px minmax(0, 1fr); padding: 8px 12px; } .logs .sc { display: none; } }
+@media (max-width: 760px) {
+  /* Every campaign tab visible: two rows of four, icon above the name. */
+  .ctabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 4px; position: static; }
+  .ctabs button { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: 11.5px; white-space: normal; text-align: center; line-height: 1.2; justify-content: center; }
+  .ctabs button .ico { opacity: .8; }
+  /* The save bar sits above the phone's bottom menu, never on the form. */
+  .csettings .csave { bottom: 66px; padding: 10px 12px; }
+  .csettings .csave .muted { display: none; }
+  /* Tables become one card per row. */
+  .rtable table, .rtable tbody, .rtable tr, .rtable td { display: block; width: 100%; }
+  .rtable thead { display: none; }
+  .rtable tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .rtable td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; border: 0; text-align: right; min-width: 0; }
+  .rtable td::before { content: attr(data-label); color: var(--muted); font-size: 12px; text-align: left; flex: none; }
+  .rtable td:first-child { display: block; text-align: left; font-size: 14.5px; margin-bottom: 4px; }
+  .rtable td:first-child::before { content: none; }
+  .rtable td[data-label=""]::before { content: none; }
+  .rtable td.n { text-align: right; }
+}
+@media (max-width: 1100px) {
+  .inbox:not(.cmd) .composer-act .btn span { display: none; }
+  .inbox:not(.cmd) .composer-act .btn { width: 42px; padding: 0; justify-content: center; }
+  .compose-wrap .composer { min-width: 0; }
+  .compose-wrap .composer textarea { min-width: 0; }
+}
