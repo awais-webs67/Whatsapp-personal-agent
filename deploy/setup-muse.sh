@@ -6,6 +6,7 @@
 #   bash deploy/setup-muse.sh status     is it running?
 #   bash deploy/setup-muse.sh logs       its recent log
 #   bash deploy/setup-muse.sh stop       stop it (the agent then uses your other models)
+#   bash deploy/setup-muse.sh rotate     new admin token and API key (keeps the Muse sign-in)
 # muse2gate is unofficial: it can stop working when Muse changes. Keep at least one other model in the agent.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -39,8 +40,14 @@ case "${1:-install}" in
   status) compose ps; curl -s -o /dev/null -w 'API answers with HTTP %{http_code}\n' http://127.0.0.1:8080/v1/models || echo 'API not reachable'; exit 0 ;;
   logs) compose logs --tail 80 muse-connect; exit 0 ;;
   stop) compose stop; echo 'Stopped. The agent now uses your other models.'; exit 0 ;;
+  rotate)
+    # New admin token and API key (for example after they were shown to someone). The Muse sign-in is kept.
+    sudo sed -i "s|^ADMIN_TOKEN=.*|ADMIN_TOKEN=$(openssl rand -hex 24)|; s|^API_KEYS=.*|API_KEYS=m2g-$(openssl rand -hex 20)|" "$DIR/.env"
+    compose up -d --no-build --force-recreate muse-connect
+    echo 'New token and key made. Put the new API key in the agent: AI models -> Muse -> Edit.'
+    show_key; exit 0 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"
