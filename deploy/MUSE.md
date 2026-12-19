@@ -50,6 +50,20 @@ server, free that memory afterwards:
 sudo docker compose -f /opt/muse2gate/docker-compose.yml stop muse-browser
 ```
 
+**No SSH tunnel possible** (your Wi-Fi blocks it, or a VPN breaks `localhost`)? You can open the sign-in page on
+your agent's own HTTPS address for a few minutes instead.
+
+```bash
+bash deploy/setup-muse.sh console-on
+```
+
+It prints a link (`https://muse.<your address>/cookie`), a browser password and the admin token. Sign in to Muse
+there. Then close the page again; this also frees the browser's memory:
+
+```bash
+bash deploy/setup-muse.sh console-off
+```
+
 ## 3. Add it in the agent
 
 **AI models → Add a model → "Muse (muse2gate)"**:

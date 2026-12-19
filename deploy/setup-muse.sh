@@ -7,6 +7,8 @@
 #   bash deploy/setup-muse.sh logs       its recent log
 #   bash deploy/setup-muse.sh stop       stop it (the agent then uses your other models)
 #   bash deploy/setup-muse.sh rotate     new admin token and API key (keeps the Muse sign-in)
+#   bash deploy/setup-muse.sh console-on   open the sign-in page on https://muse.<your address> for a while
+#   bash deploy/setup-muse.sh console-off  close it again
 # muse2gate is unofficial: it can stop working when Muse changes. Keep at least one other model in the agent.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -46,8 +48,39 @@ case "${1:-install}" in
     compose up -d --no-build --force-recreate muse-connect
     echo 'New token and key made. Put the new API key in the agent: AI models -> Muse -> Edit.'
     show_key; exit 0 ;;
+  console-on)
+    # The sign-in page on https://muse.<your agent's address>, for a few minutes, when an SSH tunnel is not possible.
+    # Two locks: a browser password (asked by Caddy) and muse2gate's admin token.
+    domain="$(awk '/^[^ \t#{}][^ \t]* *\{/ && $1 !~ /^muse\./ {print $1; exit}' /etc/caddy/Caddyfile 2>/dev/null)"
+    [[ -n "$domain" ]] || { echo "No HTTPS address found in /etc/caddy/Caddyfile. Run deploy/setup-server.sh first."; exit 1; }
+    pass="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
+    hash="$(caddy hash-password --plaintext "$pass")"
+    auth="basic_auth"; caddy version | grep -Eq '^v2\.[0-7]\.' && auth="basicauth"
+    sudo sed -i '/# muse-console start/,/# muse-console end/d' /etc/caddy/Caddyfile
+    printf '\n# muse-console start\nmuse.%s {\n\t%s {\n\t\tmuse %s\n\t}\n\treverse_proxy 127.0.0.1:8080\n}\n# muse-console end\n' "$domain" "$auth" "$hash" | sudo tee -a /etc/caddy/Caddyfile >/dev/null
+    sudo sed -i 's|^MUSE_BROWSER_ALLOW_REMOTE_HTTP=.*|MUSE_BROWSER_ALLOW_REMOTE_HTTP=true|' "$DIR/.env"
+    sudo grep -q '^FORWARDED_ALLOW_IPS=' "$DIR/.env" || echo 'FORWARDED_ALLOW_IPS=*' | sudo tee -a "$DIR/.env" >/dev/null
+    sudo systemctl reload caddy
+    compose up -d --no-build muse-browser
+    compose up -d --no-build --force-recreate muse-connect
+    admin="$(sudo grep -E '^ADMIN_TOKEN=' "$DIR/.env" | cut -d= -f2-)"
+    printf '\n------------------------------------------------------------------\n'
+    printf ' Open:  https://muse.%s/cookie\n        (the first visit can take a minute: its certificate is being made)\n' "$domain"
+    printf ' Browser login:  user  muse   password  %s\n' "$pass"
+    printf ' Then the admin token:  %s\n' "$admin"
+    printf ' Sign in to Muse there. When done, close it again:\n   bash deploy/setup-muse.sh console-off\n'
+    printf '------------------------------------------------------------------\n'
+    exit 0 ;;
+  console-off)
+    sudo sed -i '/# muse-console start/,/# muse-console end/d' /etc/caddy/Caddyfile
+    sudo systemctl reload caddy
+    sudo sed -i 's|^MUSE_BROWSER_ALLOW_REMOTE_HTTP=.*|MUSE_BROWSER_ALLOW_REMOTE_HTTP=false|' "$DIR/.env"
+    compose up -d --no-build --force-recreate muse-connect
+    compose stop muse-browser
+    echo 'Sign-in page closed and the sign-in browser stopped (memory freed). The agent keeps using Muse.'
+    exit 0 ;;
   install) ;;
-  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate)"; exit 1 ;;
+  *) echo "Unknown command: $1 (use: install, key, status, logs, stop, rotate, console-on, console-off)"; exit 1 ;;
 esac
 
 step "Swap: the sign-in browser needs memory"
