@@ -109,6 +109,8 @@ step "Build and start (the first build takes 10-30 minutes)"
 # The sign-in browser comes ready-made; muse2gate itself is built here (10-30 minutes on a small server, once).
 compose pull -q muse-browser || true
 compose build muse-connect
+# The program runs as user 10001 inside its container: its data folder must belong to that user.
+sudo mkdir -p "$DIR/data" && sudo chown -R 10001:10001 "$DIR/data"
 compose up -d --no-build
 for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8080/v1/models && break; sleep 2; done
 compose ps
